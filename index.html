@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Nexary 1.0 — AI Agent</title>
+<style>
+  :root{--bg:#0b0b0f;--panel:#0f1720;--muted:#9aa4b2;--accent:#0ea5ff}
+  body{margin:0;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;background:var(--bg);color:#e6eef6}
+  .app{display:flex;height:100vh;gap:20px}
+
+  /* Sidebar */
+  .sidebar{width:300px;background:var(--panel);padding:16px;box-sizing:border-box;border-right:1px solid rgba(255,255,255,0.03);display:flex;flex-direction:column}
+  .brand{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+  .logo{width:40px;height:40px;border-radius:8px;background:linear-gradient(135deg,#06b6d4,#3b82f6);display:flex;align-items:center;justify-content:center;font-weight:700}
+  .controls{display:flex;gap:8px;margin-bottom:12px}
+  .btn{background:#111;border:1px solid rgba(255,255,255,0.03);padding:8px 10px;border-radius:8px;color:#dbeafe;cursor:pointer}
+  .btn.secondary{background:transparent;border:1px dashed rgba(255,255,255,0.03);color:var(--muted)}
+  .chats{flex:1;overflow:auto;margin-top:8px}
+  .chat-item{padding:10px;border-radius:8px;display:flex;gap:10px;align-items:center;cursor:pointer}
+  .chat-item:hover{background:rgba(255,255,255,0.02)}
+  .chat-item.active{background:linear-gradient(90deg,rgba(6,182,212,0.12),rgba(59,130,246,0.06))}
+  .avatar-sm{width:36px;height:36px;border-radius:8px;background:#0ea5ff;color:#022;display:flex;align-items:center;justify-content:center;font-weight:700}
+  .chat-meta{flex:1}
+  .chat-title{font-size:14px}
+  .chat-date{font-size:12px;color:var(--muted)}
+
+  /* Main panel */
+  .main{flex:1;display:flex;flex-direction:column}
+  .header{padding:18px 22px;background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);display:flex;align-items:center;justify-content:space-between}
+  .header-left{display:flex;align-items:center;gap:12px}
+  .title{font-size:18px}
+  .header-actions{display:flex;gap:8px}
+
+  .content{flex:1;display:flex;gap:20px;padding:20px}
+  .chat-panel{flex:1;display:flex;flex-direction:column;border-radius:12px;background:linear-gradient(180deg,rgba(255,255,255,0.01),transparent);padding:16px}
+  .messages{flex:1;overflow:auto;padding:8px;display:flex;flex-direction:column;gap:12px}
+
+  .bubble{max-width:75%;padding:12px 14px;border-radius:12px;line-height:1.4;font-size:15px}
+  .bubble.user{background:linear-gradient(90deg,var(--accent),#7dd3fc);color:#022;margin-left:auto;border-bottom-right-radius:4px}
+  .bubble.bot{background:rgba(255,255,255,0.03);color:#e6eef6;border-bottom-left-radius:4px}
+
+  .composer{display:flex;gap:10px;margin-top:12px}
+  textarea{flex:1;padding:12px;border-radius:10px;border:none;background:rgba(255,255,255,0.02);color:inherit;resize:none;font-size:15px}
+  .send-btn{padding:10px 14px;border-radius:10px;border:none;background:var(--accent);color:#022;cursor:pointer}
+
+  /* Right pane */
+  .right{width:320px;background:var(--panel);padding:16px;border-left:1px solid rgba(255,255,255,0.03);box-sizing:border-box}
+  .section{margin-bottom:16px}
+  label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+  input[type=text],select,textarea.conf{width:100%;padding:8px;border-radius:8px;border:none;background:#081018;color:inherit}
+  .profile{display:flex;gap:10px;align-items:center}
+  .avatar-lg{width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,#06b6d4,#3b82f6);display:flex;align-items:center;justify-content:center;font-weight:800}
+
+  /* small helpers */
+  .muted{color:var(--muted);font-size:13px}
+  .row{display:flex;gap:8px}
+
+  /* typing cursor */
+  .cursor{border-right:2px solid rgba(255,255,255,0.6);animation:blink 1s steps(2,end) infinite;margin-left:2px}
+  @keyframes blink{50%{border-color:transparent}}
+
+  /* exported/print styling */
+  @media print{body *:not(.printable){display:none} .printable{display:block}} 
+
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="sidebar">
+    <div class="brand">
+      <div class="logo">NX</div>
+      <div>
+        <div style="font-weight:700">Nexary 1.0</div>
+        <div class="muted">By asadrehman</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn" id="newChat">+ New Chat</button>
+      <button class="btn secondary" id="exportAll">Export</button>
+    </div>
+
+    <div class="chats" id="chatList"></div>
+  </div>
+
+  <div class="main">
+    <div class="header">
+      <div class="header-left">
+        <div class="title" id="currentTitle">Welcome to Nexary 1.0</div>
+        <div class="muted" id="currentSub">LLM model: nexary 1.0</div>
+      </div>
+      <div class="header-actions">
+        <button class="btn" id="exportTxt">Export TXT</button>
+        <button class="btn" id="exportPdf">Export PDF</button>
+        <button class="btn" id="clearChat">Clear</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <div class="chat-panel">
+        <div class="messages" id="messages"></div>
+        <div class="composer">
+          <textarea id="input" rows="2" placeholder="Ask Nexary... (Press Shift+Enter for newline)"></textarea>
+          <button class="send-btn" id="send">Send</button>
+        </div>
+      </div>
+
+      <div class="right">
+        <div class="section profile">
+          <div class="avatar-lg">NX</div>
+          <div>
+            <div style="font-weight:700">Nexary 1.0</div>
+            <div class="muted">Created by asadrehman</div>
+          </div>
+        </div>
+
+        <div class="section">
+          <label>Agent Personality (system prompt)</label>
+          <textarea class="conf" id="systemPrompt" rows="4">You are Nexary 1.0, an assistant created by asadrehman. Speak helpfully, concisely, and politely. When user asks to remember something, respond with 'remember: &lt;what to remember&gt;'.</textarea>
+          <div style="margin-top:8px;display:flex;gap:8px"><button class="btn" id="savePersona">Save</button><button class="btn secondary" id="resetPersona">Reset</button></div>
+        </div>
+
+        <div class="section">
+          <label>Profile Icons</label>
+          <div class="row">
+            <button class="btn secondary" id="setIconEmoji">Emoji</button>
+            <button class="btn secondary" id="setIconSvg">SVG</button>
+          </div>
+        </div>
+
+        <div class="section">
+          <label>Memory</label>
+          <div id="memoryView" class="muted">No memory yet</div>
+          <div style="margin-top:8px"><button class="btn" id="clearMemory">Clear Memory</button></div>
+        </div>
+
+        <div class="section">
+          <label>Markdown Preview</label>
+          <div id="mdPreview" style="padding:10px;background:#06101a;border-radius:8px;min-height:80px;overflow:auto"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ----------------- Configuration -----------------
+const API_KEY = 'AIzaSyDpXr-Y3yiWKkqexaPb5SUIYWW2jq_h4Ck'; // <<< Replace with your key (DO NOT expose publicly) 
+const MODEL_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' + API_KEY;
+
+// ----------------- Storage keys ------------------
+const STORAGE = {
+  CHATS: 'nexary_chats_v1',
+  CUR_CHAT: 'nexary_current_chat_v1',
+  MEMORY: 'nexary_memory_v1',
+  PERSONA: 'nexary_persona_v1'
+};
+
+// ----------------- App State ---------------------
+let chats = JSON.parse(localStorage.getItem(STORAGE.CHATS) || '[]');
+let currentChatId = localStorage.getItem(STORAGE.CUR_CHAT) || null;
+let memory = JSON.parse(localStorage.getItem(STORAGE.MEMORY) || '{}');
+let persona = localStorage.getItem(STORAGE.PERSONA) || null;
+
+// Initialize persona
+if (!persona) {
+  persona = document.getElementById('systemPrompt').value;
+} else {
+  document.getElementById('systemPrompt').value = persona;
+}
+
+// ----------------- UI Refs -----------------------
+const chatList = document.getElementById('chatList');
+const messagesEl = document.getElementById('messages');
+const inputEl = document.getElementById('input');
+const sendBtn = document.getElementById('send');
+const newChatBtn = document.getElementById('newChat');
+const currentTitle = document.getElementById('currentTitle');
+const memoryView = document.getElementById('memoryView');
+
+// ----------------- Helpers -----------------------
+function saveAll() {
+  localStorage.setItem(STORAGE.CHATS, JSON.stringify(chats));
+  localStorage.setItem(STORAGE.CUR_CHAT, currentChatId);
+  localStorage.setItem(STORAGE.MEMORY, JSON.stringify(memory));
+  localStorage.setItem(STORAGE.PERSONA, document.getElementById('systemPrompt').value);
+}
+
+function makeId(){return 'c_' + Math.random().toString(36).slice(2,9)}
+function now(){return new Date().toLocaleString()}
+
+function ensureChat() {
+  if (!currentChatId) {
+    const id = makeId();
+    chats.unshift({ id, title: 'New chat', created: now(), messages: [] });
+    currentChatId = id;
+    saveAll();
+  }
+}
+
+// ----------------- Chat UI -----------------------
+function renderChatList(){
+  chatList.innerHTML = '';
+  chats.forEach(c => {
+    const el = document.createElement('div');
+    el.className = 'chat-item' + (c.id===currentChatId? ' active':'');
+    el.innerHTML = `<div class="avatar-sm">${c.title.split(' ').map(w=>w[0]||'').slice(0,2).join('')}</div><div class="chat-meta"><div class="chat-title">${escapeHtml(c.title)}</div><div class="chat-date muted">${c.created}</div></div>`;
+    el.onclick = ()=>{currentChatId=c.id; saveAll(); render();};
+    chatList.appendChild(el);
+  });
+}
+
+function render(){
+  ensureChat();
+  renderChatList();
+  const chat = chats.find(x=>x.id===currentChatId);
+  currentTitle.textContent = chat?.title || 'Nexary 1.0';
+  messagesEl.innerHTML = '';
+  (chat.messages||[]).forEach(m=>{
+    addMessageToDom(m, false);
+  });
+  updateMemoryView();
+}
+
+function addMessageToDom(msg, save=true){
+  const div = document.createElement('div');
+  div.className = 'bubble ' + (msg.role==='user' ? 'user' : 'bot');
+  if (msg.role === 'bot') div.innerHTML = renderMarkdown(msg.content);
+  else div.textContent = msg.content;
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  if (save) {
+    const chat = chats.find(x=>x.id===currentChatId);
+    chat.messages.push(msg);
+    saveAll();
+  }
+}
+
+// basic markdown -> HTML (safe, minimal): bold, italics, code blocks, inline code, lists
+function renderMarkdown(md){
+  if (!md) return '';
+  // escape
+  md = escapeHtml(md);
+  // code blocks ```
+  md = md.replace(/```([\s\S]*?)```/g, function(_, code){ return '<pre style="background:#081018;padding:10px;border-radius:8px;overflow:auto"><code>' + code + '</code></pre>' });
+  // inline code
+  md = md.replace(/`([^`]+)`/g, '<code style="background:#061018;padding:2px 6px;border-radius:4px">$1</code>');
+  // bold
+  md = md.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  // italics
+  md = md.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  // lists
+  md = md.replace(/^\s*[-*+]\s+(.*)$/gm,'<li>$1</li>');
+  md = md.replace(/(<li>[\s\S]*?<\/li>)/g, '<ul>$1</ul>');
+  // line breaks
+  md = md.replace(/\n/g,'<br>');
+  return md;
+}
+
+function escapeHtml(s){ return s.replace(/[&<>'"]/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;' })[c]) }
+
+// ----------------- Actions ----------------------
+newChatBtn.onclick = ()=>{
+  const id = makeId();
+  const chatObj = { id, title: 'New chat ' + (chats.length+1), created: now(), messages: [] };
+  chats.unshift(chatObj);
+  currentChatId = id;
+  saveAll(); render();
+}
+
+sendBtn.onclick = ()=> sendMessage();
+inputEl.addEventListener('keydown', (e)=>{ if (e.key==='Enter' && !e.shiftKey){ e.preventDefault(); sendMessage(); } });
+
+document.getElementById('savePersona').onclick = ()=>{ persona = document.getElementById('systemPrompt').value; saveAll(); alert('Persona saved'); }
+document.getElementById('resetPersona').onclick = ()=>{ document.getElementById('systemPrompt').value = 'You are Nexary 1.0, an assistant created by asadrehman. Speak helpfully and concisely.'; }
+
+// clear chat
+document.getElementById('clearChat').onclick = ()=>{
+  if (!confirm('Clear current chat?')) return;
+  const chat = chats.find(x=>x.id===currentChatId);
+  chat.messages = [];
+  saveAll(); render();
+}
+
+// memory
+function updateMemoryView(){
+  const keys = Object.keys(memory);
+  if (!keys.length) memoryView.textContent = 'No memory yet';
+  else memoryView.innerHTML = keys.map(k=>`<div><strong>${escapeHtml(k)}:</strong> ${escapeHtml(memory[k])}</div>`).join('');
+}
+
+document.getElementById('clearMemory').onclick = ()=>{ if(confirm('Clear memory?')){ memory = {}; saveAll(); updateMemoryView(); } }
+
+// export
+function exportTxt(){
+  const chat = chats.find(x=>x.id===currentChatId);
+  let txt = `Chat - ${chat.title}\nCreated: ${chat.created}\n\n`;
+  chat.messages.forEach(m=>{ txt += `${m.role.toUpperCase()}: ${m.content}\n\n`; });
+  const blob = new Blob([txt], {type:'text/plain'});
+  const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=(chat.title||'chat')+'.txt'; a.click(); URL.revokeObjectURL(url);
+}
+
+document.getElementById('exportTxt').onclick = exportTxt;
+
+document.getElementById('exportAll').onclick = ()=>{
+  const txt = JSON.stringify(chats, null, 2);
+  const blob = new Blob([txt], {type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='nexary_chats.json'; a.click();
+}
+
+// export pdf (opens printable window with chat contents)
+document.getElementById('exportPdf').onclick = ()=>{
+  const chat = chats.find(x=>x.id===currentChatId);
+  const w = window.open('','_blank','width=800,height=600');
+  const html = `<html><head><title>${escapeHtml(chat.title)}</title></head><body><pre>${escapeHtml(chat.messages.map(m=>m.role+': '+m.content).join('\n\n'))}</pre></body></html>`;
+  w.document.write(html); w.document.close(); w.print();
+}
+
+// ----------------- Networking -------------------
+async function callModel(systemPrompt, userMessage){
+  const payload = { contents: [ { parts: [ { text: `System: ${systemPrompt}\nUser: ${userMessage}` } ] } ] };
+  try{
+    const res = await fetch(MODEL_ENDPOINT, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const data = await res.json();
+    const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || '(no response)';
+    return reply;
+  }catch(e){ return '⚠️ Error calling model: ' + e.message }
+}
+
+// ----------------- Send flow with typing animation -----
+let typingTimeout = null;
+async function sendMessage(){
+  const text = inputEl.value.trim(); if (!text) return;
+  const chat = chats.find(x=>x.id===currentChatId);
+  chat.title = text.slice(0,40) + (text.length>40? '...': '');
+  addMessageToDom({role:'user', content:text});
+  inputEl.value='';
+
+  // prepare bot bubble placeholder
+  const botMsg = {role:'bot', content:''};
+  chat.messages.push(botMsg); // temporarily save
+  const botEl = document.createElement('div'); botEl.className='bubble bot'; messagesEl.appendChild(botEl); messagesEl.scrollTop = messagesEl.scrollHeight;
+
+  // show letter-by-letter typing
+  const systemPromptText = document.getElementById('systemPrompt').value;
+  const reply = await callModel(systemPromptText, text + '\nMemory: ' + JSON.stringify(memory));
+
+  // auto memory extraction: look for 'remember:' marker
+  const lower = reply.toLowerCase();
+  if (lower.includes('remember:')){
+    const part = reply.split(/remember:/i)[1].trim();
+    memory['note'] = part;
+    saveAll(); updateMemoryView();
+  }
+
+  // animate
+  botEl.innerHTML = '';
+  let i=0;
+  function typeChar(){
+    const chunk = reply.slice(0, ++i);
+    botEl.innerHTML = renderMarkdown(chunk) + '<span class="cursor"></span>';
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+    if (i < reply.length) typingTimeout = setTimeout(typeChar, 18); else { botEl.innerHTML = renderMarkdown(reply); saveAll(); }
+  }
+  typeChar();
+}
+
+// ----------------- Init --------------------------
+(function init(){
+  if (!chats.length) newChatBtn.click();
+  render();
+})();
+
+</script>
+</body>
+</html>
